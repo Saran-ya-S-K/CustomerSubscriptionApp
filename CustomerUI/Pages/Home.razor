@@ -1,0 +1,86 @@
+﻿@page "/login"
+@inject HttpClient Http
+@inject IJSRuntime JSRuntime
+
+<h3>Login & Change Password</h3>
+<hr />
+
+<div style="width: 300px; margin: auto;">
+    <!-- LOGIN FORM -->
+    <h5>Login</h5>
+    <input placeholder="User ID" @bind="loginUserId" class="form-control mb-1" />
+    <input type="password" placeholder="Password" @bind="loginPassword" class="form-control mb-1" />
+    <button class="btn btn-primary mb-2" @onclick="Login">Login</button>
+
+    @if (!string.IsNullOrEmpty(loginMessage))
+    {
+        <div class="text-danger">@loginMessage</div>
+    }
+
+    <hr />
+
+    <!-- PASSWORD RESET FORM -->
+    <h5>Reset Password</h5>
+    <input placeholder="Email/User ID" @bind="resetUserId" class="form-control mb-1" />
+    <input type="password" placeholder="New Password" @bind="newPassword" class="form-control mb-1" />
+    <button class="btn btn-success" @onclick="ResetPassword">Change Password</button>
+
+    @if (!string.IsNullOrEmpty(resetMessage))
+    {
+        <div class="text-success mt-1">@resetMessage</div>
+    }
+</div>
+
+@code {
+    private string loginUserId;
+    private string loginPassword;
+    private string loginMessage;
+
+    private string resetUserId;
+    private string newPassword;
+    private string resetMessage;
+
+    private async Task Login()
+    {
+        var loginModel = new { UserName = loginUserId, Password = loginPassword };
+        try
+        {
+            var response = await Http.PostAsJsonAsync("https://localhost:7218/api/account/login", loginModel);
+            if (response.IsSuccessStatusCode)
+            {
+                loginMessage = "Login successful!";
+            }
+            else
+            {
+                loginMessage = "Invalid credentials";
+            }
+        }
+        catch (Exception ex)
+        {
+            loginMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task ResetPassword()
+    {
+        var resetModel = new { Email = resetUserId, NewPassword = newPassword};
+        try
+        {
+            var response = await Http.PostAsJsonAsync("https://localhost:7218/api/account/reset-password", resetModel);
+            if (response.IsSuccessStatusCode)
+            {
+                resetMessage = "Password reset successful!";
+            }
+            else
+            {
+                resetMessage = "Failed to reset password";
+            }
+        }
+        catch (Exception ex)
+        {
+            resetMessage = $"Error: {ex.Message}";
+        }
+    }
+
+   
+}

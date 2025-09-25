@@ -1,0 +1,279 @@
+﻿@page "/"
+@inject HttpClient Http
+@inject IJSRuntime JSRuntime
+
+<h3>Customer Subscription Management</h3>
+
+<hr />
+
+<!-- GET SUBSCRIPTIONS -->
+<div class="mb-3">
+    <h5>Search Subscriptions</h5>
+    <input type="text" placeholder="Customer ID (required)" @bind="filterCustomerId" class="form-control mb-1" />
+    <input type="text" placeholder="Subscription Name (optional)" @bind="filterSubscriptionName" class="form-control mb-1" />
+    <input type="date" @bind="filterStartDate" class="form-control mb-1" />
+    <input type="date" @bind="filterEndDate" class="form-control mb-1" />
+    <button class="btn btn-primary" @onclick="SearchSubscriptions">Search</button>
+    @if (showMandatoryWarning)
+    {
+        <div class="text-danger mt-1">Customer ID is required to search.</div>
+    }
+</div>
+
+@if (subscriptions == null || !subscriptions.Any())
+{
+    <p>No Data</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Customer ID</th>
+                <th>Customer Name</th>
+                <th>Subscription Name</th>
+                <th>Count</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Active</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var sub in subscriptions)
+            {
+                <tr>
+                    <td>@sub.CustomerId</td>
+                    <td>@sub.CustomerName</td>
+                    <td>@sub.SubscriptionName</td>
+                    <td>@sub.SubscriptionCount</td>
+                    <td>@sub.StartDate.ToShortDateString()</td>
+                    <td>@sub.EndDate.ToShortDateString()</td>
+                    <td>@(sub.IsActive ? "Yes" : "No")</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning me-1" @onclick="() => LoadForEdit(sub)">Edit</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteSubscription(sub.Id)">Delete</button>
+                        <button class="btn btn-sm btn-success me-1" @onclick="() => UpdateCount(sub, 1)">+1</button>
+                        <button class="btn btn-sm btn-secondary" @onclick="() => UpdateCount(sub, -1)">-1</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<hr />
+
+
+
+
+
+
+<!-- ADD / EDIT FORMS -->
+
+<div class="mb-3" >
+    <h5>@(editMode ? "Edit Subscription" : "Add New Subscription")</h5>
+    <input type="text" placeholder="Customer ID" @bind="currentSub.CustomerId" class="form-control mb-1" readonly="@editMode" />
+    <input type="text" placeholder="Customer Name" @bind="currentSub.CustomerName" class="form-control mb-1" />
+    <input type="text" placeholder="Subscription Name" @bind="currentSub.SubscriptionName" class="form-control mb-1" />
+    <input type="number" placeholder="Subscription Count" @bind="currentSub.SubscriptionCount" class="form-control mb-1" />
+    <input type="date" @bind="currentSub.StartDate" class="form-control mb-1" />
+    <input type="date" @bind="currentSub.EndDate" class="form-control mb-1" />
+    <label>
+        <input type="checkbox" @bind="currentSub.IsActive" /> Active
+    </label>
+    <br />
+    <button class="btn btn-success mt-2" @onclick="SaveSubscription">@(editMode ? "Update" : "Add")</button>
+    @if (addWarning)
+    {
+        <div class="text-danger mt-1">Customer ID and Name is required</div>
+    }
+    @if (editMode)
+    {
+        <button class="btn btn-secondary mt-2 ms-2" @onclick="CancelEdit">Cancel</button>
+    }
+</div>
+
+<hr />
+
+@code {
+
+    //Area for writing the code in  the razor page
+
+    public class SubscriptionModel
+    {
+        public int Id { get; set; }
+        public string CustomerId { get; set; }
+        public string CustomerName { get; set; }
+        public string SubscriptionName { get; set; }
+        public int SubscriptionCount { get; set; }
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    //User input varaible declaration
+
+    private string filterCustomerId;
+    private string filterSubscriptionName;
+    private DateTime? filterStartDate;
+    private DateTime? filterEndDate;
+
+
+
+    private List<SubscriptionModel> subscriptions = new();
+    private SubscriptionModel currentSub = new SubscriptionModel();
+    private bool editMode = false;
+    private bool addWarning = false;
+
+
+
+
+    private async Task LoadSubscriptions()
+    {
+        var url = $"https://localhost:7218/api/subscription?customerId={filterCustomerId}";
+
+        if (!string.IsNullOrWhiteSpace(filterSubscriptionName))
+            url += $"&subscriptionName={filterSubscriptionName}";
+        if (filterStartDate.HasValue && filterEndDate.HasValue)
+            url += $"&startDate={filterStartDate.Value:yyyy-MM-dd}&endDate={filterEndDate.Value:yyyy-MM-dd}";
+
+        try
+        {
+            //calling api from the server
+
+            subscriptions = await Http.GetFromJsonAsync<List<SubscriptionModel>>(url) ?? new List<SubscriptionModel>();
+        }
+        catch
+        {
+            subscriptions = new List<SubscriptionModel>();
+        }
+    }
+
+
+
+    private async Task SaveSubscription()
+    {
+
+        if (editMode)
+        {
+            if (string.IsNullOrWhiteSpace(currentSub.CustomerName))
+            {
+                addWarning = true;
+                return;
+
+            }
+
+            addWarning = false;
+            var response = await Http.PutAsJsonAsync($"https://localhost:7218/api/subscription/{currentSub.Id}", currentSub);
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadSubscriptions();
+                currentSub = new SubscriptionModel();
+                editMode = false;
+            }
+        }
+        else
+        {
+            if ((string.IsNullOrWhiteSpace(currentSub.CustomerId) && string.IsNullOrWhiteSpace(currentSub.CustomerName)) || (string.IsNullOrWhiteSpace(currentSub.CustomerId) || string.IsNullOrWhiteSpace(currentSub.CustomerName)))
+            {
+                addWarning = true;
+                currentSub = new SubscriptionModel();
+                return;
+            }
+
+            addWarning = false;
+            var response = await Http.PostAsJsonAsync("https://localhost:7218/api/subscription", currentSub);
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadSubscriptions();
+                currentSub = new SubscriptionModel();
+            }
+        }
+    }
+
+
+
+    private void LoadForEdit(SubscriptionModel sub)
+    {
+        currentSub = new SubscriptionModel
+        {
+            Id = sub.Id,
+            CustomerId = sub.CustomerId,
+            CustomerName = sub.CustomerName,
+            SubscriptionName = sub.SubscriptionName,
+            SubscriptionCount = sub.SubscriptionCount,
+            StartDate = sub.StartDate,
+            EndDate = sub.EndDate,
+            IsActive = sub.IsActive
+        };
+        editMode = true;
+    }
+
+
+    private void CancelEdit()
+    {
+        currentSub = new SubscriptionModel();
+        editMode = false;
+    }
+
+
+
+    private async Task DeleteSubscription(int id)
+    {
+
+        //An Javascript Alert
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to delete subscription {id}?");
+        if (confirmed)
+        {
+                var response = await Http.DeleteAsync($"https://localhost:7218/api/subscription/{id}");
+                if (response.IsSuccessStatusCode)
+                    await LoadSubscriptions();
+
+        }
+    }
+
+
+    private async Task UpdateCount(SubscriptionModel sub, int change)
+    {
+        var url = $"https://localhost:7218/api/subscription/count?customerId={sub.CustomerId}&subscriptionName={sub.SubscriptionName}&count={change}";
+
+        try
+        {
+            var response = await Http.PatchAsync(url, null);
+            if (response.IsSuccessStatusCode)
+            {
+                await LoadSubscriptions();
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error updating count: {ex.Message}");
+            await LoadSubscriptions();
+
+        }
+    }
+
+
+    private bool showMandatoryWarning = false;
+    private async Task SearchSubscriptions()
+    {
+
+        editMode = false;
+        addWarning = false;
+        currentSub = new SubscriptionModel();
+
+
+        if (string.IsNullOrWhiteSpace(filterCustomerId))
+        {
+            showMandatoryWarning = true; // show warning after click
+            subscriptions = new List<SubscriptionModel>(); // clear previous results
+            return;
+        }
+
+        showMandatoryWarning = false; // hide warning if valid
+        await LoadSubscriptions();
+    }   
+
+}

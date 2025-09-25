@@ -1,0 +1,134 @@
+﻿@page "/customersubscriptions"
+<h3>CustomerSubscriptions</h3>
+<input @bind="customerId" placeholder="Enter Customer ID" />
+<button @onclick="LoadData">Load</button>
+
+@if (subs == null)
+{
+    <p>No data</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Subscription</th>
+                <th>Count</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in subs)
+            {
+                <tr>
+                    <td>@s.Id</td>
+                    <td>@s.CustomerName</td>
+                    <td>@s.SubscriptionName</td>
+                    <td>@s.SubscriptionCount</td>
+                    <td>
+                        <button @onclick="() => UpdateCount(s.CustomerId, s.SubscriptionName, 1)">+</button>
+                        <button @onclick="() => UpdateCount(s.CustomerId, s.SubscriptionName, -1)">-</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h3>Add New Subscription</h3>
+<div class="mb-3">
+    <input @bind="newSub.CustomerId" placeholder="Customer ID" class="form-control" />
+    <input @bind="newSub.CustomerName" placeholder="Customer Name" class="form-control" />
+    <input @bind="newSub.SubscriptionName" placeholder="Subscription Name" class="form-control" />
+    <input @bind="newSub.SubscriptionCount" type="number" placeholder="Subscription Count" class="form-control" />
+    <input @bind="newSub.StartDate" type="date" class="form-control" />
+    <input @bind="newSub.EndDate" type="date" class="form-control" />
+    <label>
+        Active: <input type="checkbox" @bind="newSub.IsActive" />
+    </label>
+</div>
+<button class="btn btn-primary"
+        @onclick="AddNewSubscription"
+        disabled="@(
+        string.IsNullOrWhiteSpace(newSub.CustomerId) ||
+        string.IsNullOrWhiteSpace(newSub.SubscriptionName)
+                                )">
+    Add Subscription
+</button>
+
+<button @onclick="TestClick">Load</button>
+
+@inject HttpClient Http
+
+@code {
+
+
+    private string customerId;
+    private List<Subscription> subs;
+
+    private Subscription newSub = new Subscription();
+
+
+    private async Task LoadData()
+    {
+        subs = await Http.GetFromJsonAsync<List<Subscription>>($"https://localhost:7218/api/subscription?customerId={customerId}");
+    }
+
+    private async Task UpdateCount(string customerId, string subscriptionName, int delta)
+    {
+        var response = await Http.PatchAsJsonAsync("https://localhost:7218/api/subscription/count",
+            new { customerId, subscriptionName, delta });
+
+        if (response.IsSuccessStatusCode)
+        {
+            await LoadData();
+        }
+    }
+
+
+
+    private async Task AddNewSubscription()
+    {
+        try
+        {
+            var response = await Http.PostAsJsonAsync("https://localhost:7218/api/subscription", newSub);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // Reload table after adding
+                await LoadData();
+                // Clear the form
+                newSub = new Subscription();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Error adding subscription: {error}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Exception: {ex.Message}");
+        }
+    }
+
+
+    private void TestClick()
+    {
+        Console.WriteLine("Button clicked");
+    }
+
+    public class Subscription
+    {
+        public int Id { get; set; }
+        public string CustomerId { get; set; }
+        public string CustomerName { get; set; }
+        public string SubscriptionName { get; set; }
+        public int SubscriptionCount { get; set; }
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}
